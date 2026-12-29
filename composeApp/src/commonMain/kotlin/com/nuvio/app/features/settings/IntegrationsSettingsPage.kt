@@ -3,6 +3,7 @@ package com.nuvio.app.features.settings
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.FolderShared
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Theaters
@@ -26,6 +27,7 @@ import nuvio.composeapp.generated.resources.settings_integrations_usenet_descrip
 import nuvio.composeapp.generated.resources.compose_settings_page_webdav
 import nuvio.composeapp.generated.resources.settings_integrations_webdav_description
 import com.nuvio.app.features.usenet.UsenetRepository
+import com.nuvio.app.isIos
 import org.jetbrains.compose.resources.stringResource
 
 internal fun LazyListScope.integrationsContent(
@@ -102,14 +104,16 @@ internal fun LazyListScope.integrationsContent(
                     isTablet = isTablet,
                     onClick = onLiveTvClick,
                 )
-                SettingsGroupDivider(isTablet = isTablet)
-                SettingsNavigationRow(
-                    title = stringResource(Res.string.compose_settings_page_discord_rpc),
-                    description = stringResource(Res.string.settings_integrations_discord_description),
-                    icon = Icons.Rounded.LiveTv,
-                    isTablet = isTablet,
-                    onClick = onDiscordClick,
-                )
+                if (!isIos) {
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsNavigationRow(
+                        title = stringResource(Res.string.compose_settings_page_discord_rpc),
+                        description = stringResource(Res.string.settings_integrations_discord_description),
+                        icon = Icons.Rounded.Forum,
+                        isTablet = isTablet,
+                        onClick = onDiscordClick,
+                    )
+                }
             }
         }
     }

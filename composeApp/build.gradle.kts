@@ -399,6 +399,9 @@ val downloadAudioSyncRuntime = tasks.register<DownloadAudioSyncRuntimeTask>("dow
 kotlin {
     android {
         namespace = "com.nuvio.app"
+        buildFeatures {
+            aidl = true
+        }
         compileSdk {
             version = release(libs.versions.android.compileSdk.get().toInt()) {
                 minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()

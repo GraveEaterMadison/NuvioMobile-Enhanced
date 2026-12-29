@@ -25,6 +25,7 @@ internal fun PlayerScreenRuntime.BindDiscordRpcEffects() {
     val currentSubtitle = rememberUpdatedState(subtitle)
     LaunchedEffect(Unit) {
         snapshotFlow {
+            if (playerSettingsUiState.privateViewingEnabled) return@snapshotFlow null
             val snapshot = playbackSnapshot
             val displayTitle = if (isLiveTvPlayback) activeStreamTitle.ifBlank { title } else title.ifBlank { activeStreamTitle }
             val imdbId = if (isLiveTvPlayback) null else discordImdbIdPattern.find(parentMetaId)?.value
@@ -43,7 +44,10 @@ internal fun PlayerScreenRuntime.BindDiscordRpcEffects() {
                 isLive = isLiveTvPlayback,
                 imdbId = imdbId,
             )
-        }.distinctUntilChanged().collect(DiscordRpcRepository::updatePlayback)
+        }.distinctUntilChanged().collect { info ->
+            if (info == null) DiscordRpcRepository.clearPlayback()
+            else DiscordRpcRepository.updatePlayback(info)
+        }
     }
     DisposableEffect(Unit) {
         onDispose { DiscordRpcRepository.clearPlayback() }

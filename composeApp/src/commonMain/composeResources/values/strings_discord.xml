@@ -1,0 +1,14 @@
+<resources>
+    <string name="compose_settings_page_discord_rpc">Discord Rich Presence</string>
+    <string name="settings_integrations_discord_description">Show what you are watching in your Discord profile.</string>
+    <string name="discord_rpc_section_presence">Rich Presence</string>
+    <string name="discord_rpc_enable_title">Enable Discord Rich Presence</string>
+    <string name="discord_rpc_enable_description">Show the current movie, episode, or live channel while watching.</string>
+    <string name="discord_rpc_hide_on_pause_title">Hide while paused</string>
+    <string name="discord_rpc_hide_on_pause_description">Clear your Discord activity when playback is paused.</string>
+    <string name="discord_rpc_show_timestamps_title">Show playback timestamps</string>
+    <string name="discord_rpc_show_timestamps_description">Show elapsed and remaining playback time.</string>
+    <string name="discord_rpc_show_poster_title">Show artwork</string>
+    <string name="discord_rpc_show_poster_description">Use the title poster as the large activity image.</string>
+    <string name="discord_rpc_not_installed">Discord is not installed. Install the Discord Android app to use Rich Presence.</string>
+</resources>

@@ -4,6 +4,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -16,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.util.concurrent.Executors
 
 internal actual object DiscordRpcRepository {
     private const val PREFS = "nuvio_discord_presence"
@@ -25,6 +28,7 @@ internal actual object DiscordRpcRepository {
     private const val DISCORD_PACKAGE = "com.discord"
     private const val MAX_RETRIES = 3
     private val main = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor { task -> Thread(task, "Discord-RPC") }
     private val state = MutableStateFlow(DiscordRpcUiState())
     actual val uiState: StateFlow<DiscordRpcUiState> = state
 
@@ -61,17 +65,28 @@ internal actual object DiscordRpcRepository {
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-            try {
-                val remote = IDiscordRpcService.Stub.asInterface(binder)
-                val appId = state.value.settings.applicationId.toLongOrNull()
-                    ?: DEFAULT_APPLICATION_ID.toLong()
-                rpc = remote.connect(appId, "", callback)
-                    ?: throw RemoteException("Discord returned no RPC connection.")
-                service = remote
-                binder.linkToDeath({ main.post { reconnect("Discord service stopped.") } }, 0)
-                state.value = state.value.copy(isConnected = false, lastError = null)
-            } catch (error: Exception) {
-                reconnect(error.message ?: "Unable to connect to Discord.")
+            val remote = IDiscordRpcService.Stub.asInterface(binder)
+            val appId = state.value.settings.applicationId.toLongOrNull()
+                ?: DEFAULT_APPLICATION_ID.toLong()
+            worker.execute {
+                val connection = runCatching { remote.connect(appId, "", callback) }.getOrNull()
+                main.post {
+                    if (!bound || !state.value.settings.enabled) {
+                        runCatching { connection?.disconnect() }
+                        return@post
+                    }
+                    if (connection == null) {
+                        reconnect("Discord rejected the RPC handshake.")
+                        return@post
+                    }
+                    rpc = connection
+                    service = remote
+                    runCatching {
+                        binder.linkToDeath({ main.post { reconnect("Discord service stopped.") } }, 0)
+                    }
+                    state.value = state.value.copy(isConnected = false, lastError = null)
+                    if (ready) latest?.let(::sendPresence)
+                }
             }
         }
 
@@ -164,7 +179,23 @@ internal actual object DiscordRpcRepository {
     private fun bind() {
         val context = appContext ?: return
         if (bound || !state.value.settings.enabled) return
-        val intent = Intent(ACTION).setPackage(DISCORD_PACKAGE)
+        val actionIntent = Intent(ACTION).setPackage(DISCORD_PACKAGE)
+        val explicitComponent = runCatching {
+            val pm = context.packageManager
+            val resolved = pm.queryIntentServices(actionIntent, PackageManager.MATCH_ALL)
+                .firstOrNull()?.serviceInfo
+            val serviceInfo = resolved ?: run {
+                val packageInfo = if (Build.VERSION.SDK_INT >= 33) {
+                    pm.getPackageInfo(DISCORD_PACKAGE, PackageManager.PackageInfoFlags.of(PackageManager.GET_SERVICES.toLong()))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(DISCORD_PACKAGE, PackageManager.GET_SERVICES)
+                }
+                packageInfo.services?.firstOrNull { it.exported && it.name.contains("rpc", ignoreCase = true) }
+            }
+            serviceInfo?.let { ComponentName(it.packageName, it.name) }
+        }.getOrNull()
+        val intent = explicitComponent?.let { Intent(ACTION).setComponent(it) } ?: actionIntent
         bound = try {
             context.bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
         } catch (error: Exception) {
@@ -215,10 +246,9 @@ internal actual object DiscordRpcRepository {
             })
             put("nonce", (++nonce).toString())
         }.toString()
-        try {
-            connection.sendFrame(frame)
-        } catch (error: Exception) {
-            reconnect(error.message ?: "Unable to update Discord presence.")
+        worker.execute {
+            val failure = runCatching { connection.sendFrame(frame) }.exceptionOrNull()
+            if (failure != null) main.post { reconnect(failure.message ?: "Unable to update Discord presence.") }
         }
     }
 
@@ -234,7 +264,10 @@ internal actual object DiscordRpcRepository {
                 })
                 put("nonce", (++nonce).toString())
             }.toString()
-            connection.sendFrame(frame)
+            worker.execute {
+                val failure = runCatching { connection.sendFrame(frame) }.exceptionOrNull()
+                if (failure != null) main.post { disconnect("Unable to clear Discord presence.") }
+            }
         } catch (_: Exception) {
             disconnect("Unable to clear Discord presence.")
         }
@@ -252,8 +285,9 @@ internal actual object DiscordRpcRepository {
 
     private fun disconnect(message: String) {
         ready = false
-        runCatching { rpc?.disconnect() }
+        val connection = rpc
         rpc = null
+        if (connection != null) worker.execute { runCatching { connection.disconnect() } }
         service = null
         state.value = state.value.copy(isConnected = false, lastError = message)
     }

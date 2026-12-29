@@ -162,7 +162,7 @@ internal actual object DiscordRpcRepository {
         )?.apply()
         if (updated.enabled) {
             startTaskRemovalService()
-            if (updated.applicationId != previous.applicationId) bind()
+            bind()
             latest?.let { info ->
                 if (info.title.isBlank() || (updated.hideOnPause && info.isPaused)) clearRemote()
                 else schedulePresenceUpdate()

@@ -9,7 +9,7 @@ import androidx.compose.material.icons.rounded.Theaters
 import androidx.compose.foundation.lazy.LazyListScope
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.compose_settings_page_debrid
-import nuvio.composeapp.generated.resources.compose_settings_page_live_tv
+import nuvio.composeapp.generated.resources.compose_settings_page_live_tv\nimport nuvio.composeapp.generated.resources.compose_settings_page_discord_rpc\nimport nuvio.composeapp.generated.resources.settings_integrations_discord_description
 import nuvio.composeapp.generated.resources.compose_settings_page_mdblist_ratings
 import nuvio.composeapp.generated.resources.compose_settings_page_omdb
 import nuvio.composeapp.generated.resources.compose_settings_page_tmdb_enrichment
@@ -32,7 +32,7 @@ internal fun LazyListScope.integrationsContent(
     onTmdbClick: () -> Unit,
     onMdbListClick: () -> Unit,
     onOmdbClick: () -> Unit,
-    onLiveTvClick: () -> Unit,
+    onLiveTvClick: () -> Unit,\n    onDiscordClick: () -> Unit,
     onUsenetClick: () -> Unit,
     onWebDavClick: () -> Unit,
 ) {

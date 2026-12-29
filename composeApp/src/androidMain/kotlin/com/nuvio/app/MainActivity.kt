@@ -287,6 +287,7 @@ open class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         startupScope.cancel()
         EpisodeReleaseNotificationPlatform.unbindActivity(this)
+        DiscordRpcRepository.onActivityDestroyed()
         super.onDestroy()
     }
 

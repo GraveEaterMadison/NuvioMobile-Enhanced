@@ -183,12 +183,10 @@ internal actual object DiscordRpcRepository {
         val metadataChanged = previous == null ||
             previous.title != info.title ||
             previous.subtitle != info.subtitle ||
-            previous.artworkUrl != info.artworkUrl ||
-            previous.durationMs != info.durationMs ||
-            previous.isLive != info.isLive
+            previous.artworkUrl != info.artworkUrl
         val playbackStateChanged = previous == null ||
             previous.isPlaying != info.isPlaying ||
-            previous.isLoading != info.isLoading
+            previous.isPaused != info.isPaused
         val seeked = previous != null && isSeek(previous, info, now - previousAt)
 
         lastObserved = info

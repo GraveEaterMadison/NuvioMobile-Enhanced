@@ -55,7 +55,7 @@ internal actual object DiscordRpcRepository {
         }
 
         override fun onClose(code: Int, message: String?) {
-            main.post { disconnect("Discord RPC closed ($code).") }
+            main.post { reconnect("Discord RPC closed ($code).") }
         }
     }
 
@@ -77,18 +77,15 @@ internal actual object DiscordRpcRepository {
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
-            disconnect("Discord disconnected.")
-            scheduleBind()
+            reconnect("Discord disconnected.")
         }
 
         override fun onBindingDied(name: ComponentName) {
-            disconnect("Discord binding died.")
-            scheduleBind()
+            reconnect("Discord binding died.")
         }
 
         override fun onNullBinding(name: ComponentName) {
-            disconnect("Discord did not provide its RPC service.")
-            scheduleBind()
+            reconnect("Discord did not provide its RPC service.")
         }
     }
 
@@ -238,6 +235,16 @@ internal actual object DiscordRpcRepository {
         } catch (_: Exception) {
             disconnect("Unable to clear Discord presence.")
         }
+    }
+
+    private fun reconnect(message: String) {
+        val context = appContext
+        if (bound && context != null) {
+            runCatching { context.unbindService(serviceConnection) }
+            bound = false
+        }
+        disconnect(message)
+        scheduleBind()
     }
 
     private fun disconnect(message: String) {

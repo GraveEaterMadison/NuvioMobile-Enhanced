@@ -531,6 +531,7 @@ kotlin {
             }
 
             dependencies {
+                implementation(project(":discordRpc"))
                 implementation(files(sherpaOnnxAar).builtBy(downloadAudioSyncRuntime))
                 implementation(libs.compose.uiToolingPreview)
                 implementation(libs.androidx.appcompat)

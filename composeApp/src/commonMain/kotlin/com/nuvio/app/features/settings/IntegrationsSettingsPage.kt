@@ -3,6 +3,7 @@ package com.nuvio.app.features.settings
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.FolderShared
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Theaters
@@ -10,6 +11,8 @@ import androidx.compose.foundation.lazy.LazyListScope
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.compose_settings_page_debrid
 import nuvio.composeapp.generated.resources.compose_settings_page_live_tv
+import nuvio.composeapp.generated.resources.compose_settings_page_discord_rpc
+import nuvio.composeapp.generated.resources.settings_integrations_discord_description
 import nuvio.composeapp.generated.resources.compose_settings_page_mdblist_ratings
 import nuvio.composeapp.generated.resources.compose_settings_page_omdb
 import nuvio.composeapp.generated.resources.compose_settings_page_tmdb_enrichment
@@ -24,6 +27,7 @@ import nuvio.composeapp.generated.resources.settings_integrations_usenet_descrip
 import nuvio.composeapp.generated.resources.compose_settings_page_webdav
 import nuvio.composeapp.generated.resources.settings_integrations_webdav_description
 import com.nuvio.app.features.usenet.UsenetRepository
+import com.nuvio.app.isIos
 import org.jetbrains.compose.resources.stringResource
 
 internal fun LazyListScope.integrationsContent(
@@ -33,6 +37,7 @@ internal fun LazyListScope.integrationsContent(
     onMdbListClick: () -> Unit,
     onOmdbClick: () -> Unit,
     onLiveTvClick: () -> Unit,
+    onDiscordClick: () -> Unit,
     onUsenetClick: () -> Unit,
     onWebDavClick: () -> Unit,
 ) {
@@ -99,6 +104,16 @@ internal fun LazyListScope.integrationsContent(
                     isTablet = isTablet,
                     onClick = onLiveTvClick,
                 )
+                if (!isIos) {
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsNavigationRow(
+                        title = stringResource(Res.string.compose_settings_page_discord_rpc),
+                        description = stringResource(Res.string.settings_integrations_discord_description),
+                        icon = Icons.Rounded.Forum,
+                        isTablet = isTablet,
+                        onClick = onDiscordClick,
+                    )
+                }
             }
         }
     }

@@ -20,6 +20,7 @@ import com.nuvio.app.core.deeplink.handleAppUrl
 import com.nuvio.app.core.poster.CustomPosterUrlStorage
 import com.nuvio.app.core.storage.PlatformLocalAccountDataCleaner
 import com.nuvio.app.core.storage.RetiredDiscordLogin
+import com.nuvio.app.features.discord.DiscordRpcRepository
 import com.nuvio.app.core.startup.StartupPreloader
 import com.nuvio.app.core.sync.SyncClientIdentityStorage
 import com.nuvio.app.core.ui.CardDepthStyleStorage
@@ -189,6 +190,7 @@ open class MainActivity : AppCompatActivity() {
         PlatformPublicMetaDbAuthPersistence.initialize(applicationContext)
         PlatformPublicMetaDbSyncStorage.initialize(applicationContext)
         RetiredDiscordLogin.initialize(applicationContext)
+        DiscordRpcRepository.initialize(applicationContext)
         SimklAuthStorage.initialize(applicationContext)
         SimklSyncStorage.initialize(applicationContext)
         LibraryDisplaySettingsStorage.initialize(applicationContext)
@@ -258,6 +260,11 @@ open class MainActivity : AppCompatActivity() {
         contentShown = true
     }
 
+    override fun onResume() {
+        super.onResume()
+        DiscordRpcRepository.onActivityResumed()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -280,6 +287,7 @@ open class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         startupScope.cancel()
         EpisodeReleaseNotificationPlatform.unbindActivity(this)
+        DiscordRpcRepository.onActivityDestroyed()
         super.onDestroy()
     }
 

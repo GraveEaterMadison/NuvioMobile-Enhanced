@@ -28,6 +28,7 @@ dependencyResolutionManagement {
     }
 }
 
+include(":discordRpc")
 include(":composeApp")
 include(":androidApp")
 include(":baselineprofile")

@@ -259,7 +259,8 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         playerController?.setSubtitleDelayMs(subtitleDelayMs)
     }
 
-    BindDiscordRpcEffects()\n    BindAudioDelayEffects()
+    BindDiscordRpcEffects()
+    BindAudioDelayEffects()
     BindAudioAmplificationEffects()
     BindNightModeEffects()
 

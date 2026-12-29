@@ -219,6 +219,10 @@ internal actual object DiscordRpcRepository {
         if (now - lastSentAt < 900L && info.isPlaying) return
         lastSentAt = now
         val settings = state.value.settings
+        if (info.title.isBlank() || (settings.hideOnPause && info.isPaused)) {
+            clearRemote()
+            return
+        }
         val activity = buildJsonObject {
             put("name", "Nuvio")
             put("type", 3)

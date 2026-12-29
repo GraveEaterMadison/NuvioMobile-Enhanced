@@ -99,6 +99,14 @@ internal fun LazyListScope.integrationsContent(
                     isTablet = isTablet,
                     onClick = onLiveTvClick,
                 )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsNavigationRow(
+                    title = stringResource(Res.string.compose_settings_page_discord_rpc),
+                    description = stringResource(Res.string.settings_integrations_discord_description),
+                    icon = Icons.Rounded.LiveTv,
+                    isTablet = isTablet,
+                    onClick = onDiscordClick,
+                )
             }
         }
     }

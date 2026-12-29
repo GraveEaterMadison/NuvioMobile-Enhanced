@@ -16,4 +16,5 @@ internal actual object DiscordRpcRepository {
     actual fun clearPlayback() = Unit
     actual fun onActivityResumed() = Unit
     actual fun onActivityDestroyed() = Unit
+    actual fun onTaskRemoved() = Unit
 }

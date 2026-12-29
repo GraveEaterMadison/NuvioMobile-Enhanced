@@ -80,6 +80,7 @@ internal actual object DiscordRpcRepository {
             val remote = IDiscordRpcService.Stub.asInterface(binder)
             val appId = state.value.settings.applicationId.toLongOrNull()
                 ?: DEFAULT_APPLICATION_ID.toLong()
+            armReadyTimeout()
             worker.execute {
                 val connection = runCatching { remote.connect(appId, "", callback) }.getOrNull()
                 main.post {
@@ -97,7 +98,6 @@ internal actual object DiscordRpcRepository {
                         binder.linkToDeath({ main.post { reconnect("Discord service stopped.") } }, 0)
                     }
                     state.value = state.value.copy(isConnected = false, lastError = null)
-                    armReadyTimeout()
                 }
             }
         }
@@ -142,7 +142,7 @@ internal actual object DiscordRpcRepository {
     actual fun setShowTimestamps(enabled: Boolean) = updateSettings { it.copy(showTimestamps = enabled) }
     actual fun setShowPoster(enabled: Boolean) = updateSettings { it.copy(showPoster = enabled) }
     actual fun setApplicationId(applicationId: String) =
-        updateSettings { it.copy(applicationId = applicationId.filter(Char::isDigit).take(20).ifBlank { DEFAULT_APPLICATION_ID } }
+        updateSettings { it.copy(applicationId = applicationId.filter(Char::isDigit).take(20).ifBlank { DEFAULT_APPLICATION_ID }) }
 
     private fun updateSettings(transform: (DiscordRpcSettings) -> DiscordRpcSettings) {
         val previous = state.value.settings

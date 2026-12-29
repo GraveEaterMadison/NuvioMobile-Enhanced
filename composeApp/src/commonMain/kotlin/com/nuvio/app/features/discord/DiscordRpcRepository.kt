@@ -43,4 +43,5 @@ internal expect object DiscordRpcRepository {
     fun clearPlayback()
     fun onActivityResumed()
     fun onActivityDestroyed()
+    fun onTaskRemoved()
 }

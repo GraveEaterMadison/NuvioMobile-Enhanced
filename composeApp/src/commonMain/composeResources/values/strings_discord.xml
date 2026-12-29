@@ -11,4 +11,7 @@
     <string name="discord_rpc_show_poster_title">Show artwork</string>
     <string name="discord_rpc_show_poster_description">Use the title poster as the large activity image.</string>
     <string name="discord_rpc_not_installed">Discord is not installed. Install the Discord Android app to use Rich Presence.</string>
+    <string name="discord_rpc_application_id_title">Discord application ID</string>
+    <string name="discord_rpc_application_id_description">Use your Discord application ID. Leave the default value unless you have configured your own Discord application.</string>
+    <string name="discord_rpc_save">Save</string>
 </resources>

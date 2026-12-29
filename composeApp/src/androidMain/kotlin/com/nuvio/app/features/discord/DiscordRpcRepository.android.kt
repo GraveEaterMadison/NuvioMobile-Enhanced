@@ -97,7 +97,8 @@ internal actual object DiscordRpcRepository {
                     runCatching {
                         binder.linkToDeath({ main.post { reconnect("Discord service stopped.") } }, 0)
                     }
-                    state.value = state.value.copy(isConnected = false, lastError = null)
+                    state.value = state.value.copy(isConnected = ready, lastError = null)
+                    if (ready && latest != null) schedulePresenceUpdate()
                 }
             }
         }

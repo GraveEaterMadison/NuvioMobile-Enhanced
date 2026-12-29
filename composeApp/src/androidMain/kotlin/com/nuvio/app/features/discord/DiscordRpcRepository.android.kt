@@ -55,7 +55,7 @@ internal actual object DiscordRpcRepository {
         }
 
         override fun onClose(code: Int, message: String?) {
-            main.post { reconnect("Discord RPC closed ($code).") }
+            main.post { if (ready) reconnect("Discord RPC closed ($code).") }
         }
     }
 
@@ -71,8 +71,7 @@ internal actual object DiscordRpcRepository {
                 binder.linkToDeath({ main.post { disconnect("Discord service stopped."); scheduleBind() } }, 0)
                 state.value = state.value.copy(isConnected = false, lastError = null)
             } catch (error: Exception) {
-                disconnect(error.message ?: "Unable to connect to Discord.")
-                scheduleBind()
+                reconnect(error.message ?: "Unable to connect to Discord.")
             }
         }
 
@@ -214,8 +213,7 @@ internal actual object DiscordRpcRepository {
         try {
             connection.sendFrame(frame)
         } catch (error: Exception) {
-            disconnect(error.message ?: "Unable to update Discord presence.")
-            scheduleBind()
+            reconnect(error.message ?: "Unable to update Discord presence.")
         }
     }
 

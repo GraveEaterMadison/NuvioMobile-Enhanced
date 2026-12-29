@@ -115,8 +115,13 @@ internal actual object DiscordRpcRepository {
         updateSettings { it.copy(applicationId = applicationId.filter(Char::isDigit).take(20).ifBlank { DEFAULT_APPLICATION_ID }) }
 
     private fun updateSettings(transform: (DiscordRpcSettings) -> DiscordRpcSettings) {
-        val updated = transform(state.value.settings)
+        val previous = state.value.settings
+        val updated = transform(previous)
         state.value = state.value.copy(settings = updated, lastError = null)
+        if (updated.applicationId != previous.applicationId && bound) {
+            clearRemote()
+            unbind()
+        }
         prefs?.edit()?.putString(
             KEY_SETTINGS,
             listOf(if (updated.enabled) "1" else "0", if (updated.hideOnPause) "1" else "0",

@@ -10,7 +10,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Process
-import android.os.RemoteException
+import android.os.SystemClock
 import com.discord.socialsdk.rpc.IDiscordRpcCallback
 import com.discord.socialsdk.rpc.IDiscordRpcConnection
 import com.discord.socialsdk.rpc.IDiscordRpcService
@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.concurrent.Executors
+import kotlin.math.abs
 
 internal actual object DiscordRpcRepository {
     private const val PREFS = "nuvio_discord_presence"
@@ -27,6 +28,10 @@ internal actual object DiscordRpcRepository {
     private const val ACTION = "com.discord.socialsdk.rpc.IDiscordRpcService"
     private const val DISCORD_PACKAGE = "com.discord"
     private const val MAX_RETRIES = 3
+    private const val READY_TIMEOUT_MS = 8_000L
+    private const val PRESENCE_DEBOUNCE_MS = 350L
+    private const val SEEK_THRESHOLD_MS = 3_000L
+
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { task -> Thread(task, "Discord-RPC") }
     private val state = MutableStateFlow(DiscordRpcUiState())
@@ -41,17 +46,24 @@ internal actual object DiscordRpcRepository {
     private var retries = 0
     private var nonce = 0L
     private var latest: DiscordPlaybackInfo? = null
-    private var lastSentAt = 0L
+    private var lastObserved: DiscordPlaybackInfo? = null
+    private var lastObservedAt = 0L
+    private var remoteActivitySet = false
+    private var taskServiceStarted = false
     private var retryTask: Runnable? = null
+    private var readyTimeoutTask: Runnable? = null
+    private var presenceDebounceTask: Runnable? = null
 
     private val callback = object : IDiscordRpcCallback.Stub() {
         override fun onFrame(frame: String) {
             if (frame.contains("\"READY\"") || frame.contains("\"READY")) {
                 main.post {
+                    readyTimeoutTask?.let(main::removeCallbacks)
+                    readyTimeoutTask = null
                     ready = true
                     retries = 0
                     state.value = state.value.copy(isConnected = true, lastError = null)
-                    latest?.let(::sendPresence)
+                    if (latest != null) schedulePresenceUpdate()
                 }
             } else if (frame.contains("\"ERROR\"")) {
                 main.post { state.value = state.value.copy(lastError = "Discord rejected the activity.") }
@@ -59,7 +71,7 @@ internal actual object DiscordRpcRepository {
         }
 
         override fun onClose(code: Int, message: String?) {
-            main.post { if (ready) reconnect("Discord RPC closed ($code).") }
+            main.post { reconnect("Discord RPC closed ($code).") }
         }
     }
 
@@ -85,7 +97,7 @@ internal actual object DiscordRpcRepository {
                         binder.linkToDeath({ main.post { reconnect("Discord service stopped.") } }, 0)
                     }
                     state.value = state.value.copy(isConnected = false, lastError = null)
-                    if (ready) latest?.let(::sendPresence)
+                    armReadyTimeout()
                 }
             }
         }
@@ -119,7 +131,10 @@ internal actual object DiscordRpcRepository {
         )
         val installed = app.packageManager.getLaunchIntentForPackage(DISCORD_PACKAGE) != null
         state.value = DiscordRpcUiState(settings, installed)
-        if (settings.enabled) bind()
+        if (settings.enabled) {
+            startTaskRemovalService()
+            bind()
+        }
     }
 
     actual fun setEnabled(enabled: Boolean) = updateSettings { it.copy(enabled = enabled) }
@@ -127,11 +142,12 @@ internal actual object DiscordRpcRepository {
     actual fun setShowTimestamps(enabled: Boolean) = updateSettings { it.copy(showTimestamps = enabled) }
     actual fun setShowPoster(enabled: Boolean) = updateSettings { it.copy(showPoster = enabled) }
     actual fun setApplicationId(applicationId: String) =
-        updateSettings { it.copy(applicationId = applicationId.filter(Char::isDigit).take(20).ifBlank { DEFAULT_APPLICATION_ID }) }
+        updateSettings { it.copy(applicationId = applicationId.filter(Char::isDigit).take(20).ifBlank { DEFAULT_APPLICATION_ID } }
 
     private fun updateSettings(transform: (DiscordRpcSettings) -> DiscordRpcSettings) {
         val previous = state.value.settings
         val updated = transform(previous)
+        if (updated == previous) return
         state.value = state.value.copy(settings = updated, lastError = null)
         if (updated.applicationId != previous.applicationId && bound) {
             clearRemote()
@@ -144,36 +160,130 @@ internal actual object DiscordRpcRepository {
                 updated.applicationId).joinToString("|"),
         )?.apply()
         if (updated.enabled) {
-            bind()
-            latest?.let(::sendPresence)
+            startTaskRemovalService()
+            if (updated.applicationId != previous.applicationId) bind()
+            latest?.let { info ->
+                if (info.title.isBlank() || (updated.hideOnPause && info.isPaused)) clearRemote()
+                else schedulePresenceUpdate()
+            }
         } else {
+            cancelPresenceDebounce()
             clearRemote()
             unbind()
+            stopTaskRemovalService()
         }
     }
 
     actual fun updatePlayback(info: DiscordPlaybackInfo) {
+        val now = SystemClock.elapsedRealtime()
+        val previous = lastObserved
+        val previousAt = lastObservedAt
+        val isNewPlayback = previous == null || previous.title != info.title
+        val metadataChanged = previous == null ||
+            previous.title != info.title ||
+            previous.subtitle != info.subtitle ||
+            previous.artworkUrl != info.artworkUrl ||
+            previous.durationMs != info.durationMs ||
+            previous.isLive != info.isLive
+        val playbackStateChanged = previous == null ||
+            previous.isPlaying != info.isPlaying ||
+            previous.isLoading != info.isLoading
+        val seeked = previous != null && isSeek(previous, info, now - previousAt)
+
+        lastObserved = info
+        lastObservedAt = now
         latest = info
+
         if (!state.value.settings.enabled) return
+        if (isNewPlayback) {
+            resetRetryBudget()
+            startTaskRemovalService()
+            if (!ready && !bound) bind()
+        }
         if (info.title.isBlank() || (state.value.settings.hideOnPause && info.isPaused)) {
+            cancelPresenceDebounce()
             clearRemote()
             return
         }
-        if (!ready) bind() else sendPresence(info)
+        if (metadataChanged || playbackStateChanged || seeked) {
+            if (!ready && !bound) bind()
+            schedulePresenceUpdate()
+        }
     }
 
     actual fun clearPlayback() {
         latest = null
+        lastObserved = null
+        lastObservedAt = 0L
+        cancelPresenceDebounce()
         clearRemote()
     }
 
     actual fun onActivityResumed() {
-        latest?.let { if (state.value.settings.enabled && ready) sendPresence(it) else if (state.value.settings.enabled) bind() }
+        if (!state.value.settings.enabled) return
+        resetRetryBudget()
+        startTaskRemovalService()
+        if (!ready && !bound) bind()
+        latest?.let {
+            if (it.title.isNotBlank() && !(state.value.settings.hideOnPause && it.isPaused)) {
+                schedulePresenceUpdate()
+            }
+        }
     }
 
     actual fun onActivityDestroyed() {
         clearRemote()
         unbind()
+    }
+
+    actual fun onTaskRemoved() {
+        clearPlayback()
+        taskServiceStarted = false
+    }
+
+    private fun isSeek(previous: DiscordPlaybackInfo, current: DiscordPlaybackInfo, elapsedMs: Long): Boolean {
+        val expectedAdvance = if (previous.isPlaying && !previous.isLive) elapsedMs.coerceAtLeast(0L) else 0L
+        val actualAdvance = current.positionMs - previous.positionMs
+        return abs(actualAdvance - expectedAdvance) > SEEK_THRESHOLD_MS
+    }
+
+    private fun schedulePresenceUpdate() {
+        if (!state.value.settings.enabled) return
+        cancelPresenceDebounce()
+        presenceDebounceTask = Runnable {
+            presenceDebounceTask = null
+            val current = latest ?: return@Runnable
+            if (!state.value.settings.enabled || current.title.isBlank() ||
+                (state.value.settings.hideOnPause && current.isPaused)
+            ) {
+                clearRemote()
+            } else if (ready) {
+                sendPresence(current)
+            } else if (!bound) {
+                bind()
+            }
+        }.also { main.postDelayed(it, PRESENCE_DEBOUNCE_MS) }
+    }
+
+    private fun cancelPresenceDebounce() {
+        presenceDebounceTask?.let(main::removeCallbacks)
+        presenceDebounceTask = null
+    }
+
+    private fun armReadyTimeout() {
+        readyTimeoutTask?.let(main::removeCallbacks)
+        readyTimeoutTask = Runnable {
+            readyTimeoutTask = null
+            if (!ready && bound && state.value.settings.enabled) {
+                reconnect("Discord did not send READY before the connection timed out.")
+            }
+        }.also { main.postDelayed(it, READY_TIMEOUT_MS) }
+    }
+
+    private fun resetRetryBudget() {
+        retries = 0
+        retryTask?.let(main::removeCallbacks)
+        retryTask = null
     }
 
     private fun bind() {
@@ -202,22 +312,25 @@ internal actual object DiscordRpcRepository {
             state.value = state.value.copy(lastError = error.message ?: "Discord is unavailable.")
             false
         }
-        if (!bound) state.value = state.value.copy(lastError = "Install or update the Discord app to enable Rich Presence.")
+        if (!bound) {
+            state.value = state.value.copy(lastError = "Install or update the Discord app to enable Rich Presence.")
+            scheduleBind()
+        }
     }
 
     private fun scheduleBind() {
-        if (!state.value.settings.enabled || retries >= MAX_RETRIES) return
+        if (!state.value.settings.enabled || retries >= MAX_RETRIES || retryTask != null) return
         retries++
-        retryTask?.let(main::removeCallbacks)
-        retryTask = Runnable { bind() }.also { main.postDelayed(it, 1_500L * retries) }
+        retryTask = Runnable {
+            retryTask = null
+            bind()
+        }.also { main.postDelayed(it, 1_500L * retries) }
     }
 
     private fun sendPresence(info: DiscordPlaybackInfo) {
         val connection = rpc ?: return
         if (!ready || !state.value.settings.enabled) return
         val now = System.currentTimeMillis()
-        if (now - lastSentAt < 900L && info.isPlaying) return
-        lastSentAt = now
         val settings = state.value.settings
         if (info.title.isBlank() || (settings.hideOnPause && info.isPaused)) {
             clearRemote()
@@ -250,6 +363,7 @@ internal actual object DiscordRpcRepository {
             })
             put("nonce", (++nonce).toString())
         }.toString()
+        remoteActivitySet = true
         worker.execute {
             val failure = runCatching { connection.sendFrame(frame) }.exceptionOrNull()
             if (failure != null) main.post { reconnect(failure.message ?: "Unable to update Discord presence.") }
@@ -258,26 +372,25 @@ internal actual object DiscordRpcRepository {
 
     private fun clearRemote() {
         val connection = rpc ?: return
-        if (!ready) return
-        try {
-            val frame = buildJsonObject {
-                put("cmd", "SET_ACTIVITY")
-                put("args", buildJsonObject {
-                    put("pid", Process.myPid())
-                    put("activity", kotlinx.serialization.json.JsonNull)
-                })
-                put("nonce", (++nonce).toString())
-            }.toString()
-            worker.execute {
-                val failure = runCatching { connection.sendFrame(frame) }.exceptionOrNull()
-                if (failure != null) main.post { disconnect("Unable to clear Discord presence.") }
-            }
-        } catch (_: Exception) {
-            disconnect("Unable to clear Discord presence.")
+        if (!ready || !remoteActivitySet) return
+        remoteActivitySet = false
+        val frame = buildJsonObject {
+            put("cmd", "SET_ACTIVITY")
+            put("args", buildJsonObject {
+                put("pid", Process.myPid())
+                put("activity", kotlinx.serialization.json.JsonNull)
+            })
+            put("nonce", (++nonce).toString())
+        }.toString()
+        worker.execute {
+            val failure = runCatching { connection.sendFrame(frame) }.exceptionOrNull()
+            if (failure != null) main.post { disconnect("Unable to clear Discord presence.") }
         }
     }
 
     private fun reconnect(message: String) {
+        readyTimeoutTask?.let(main::removeCallbacks)
+        readyTimeoutTask = null
         val context = appContext
         if (bound && context != null) {
             runCatching { context.unbindService(serviceConnection) }
@@ -289,6 +402,7 @@ internal actual object DiscordRpcRepository {
 
     private fun disconnect(message: String) {
         ready = false
+        remoteActivitySet = false
         val connection = rpc
         rpc = null
         if (connection != null) worker.execute { runCatching { connection.disconnect() } }
@@ -296,9 +410,29 @@ internal actual object DiscordRpcRepository {
         state.value = state.value.copy(isConnected = false, lastError = message)
     }
 
+    private fun startTaskRemovalService() {
+        val context = appContext ?: return
+        if (taskServiceStarted) return
+        try {
+            context.startService(Intent(context, DiscordPresenceTaskService::class.java))
+            taskServiceStarted = true
+        } catch (error: Exception) {
+            state.value = state.value.copy(lastError = error.message ?: "Unable to monitor app task removal.")
+        }
+    }
+
+    private fun stopTaskRemovalService() {
+        val context = appContext ?: return
+        if (!taskServiceStarted) return
+        runCatching { context.stopService(Intent(context, DiscordPresenceTaskService::class.java)) }
+        taskServiceStarted = false
+    }
+
     private fun unbind() {
         retryTask?.let(main::removeCallbacks)
         retryTask = null
+        readyTimeoutTask?.let(main::removeCallbacks)
+        readyTimeoutTask = null
         val context = appContext
         if (bound && context != null) runCatching { context.unbindService(serviceConnection) }
         bound = false

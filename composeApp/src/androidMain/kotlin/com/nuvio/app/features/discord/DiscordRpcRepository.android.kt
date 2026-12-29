@@ -68,7 +68,7 @@ internal actual object DiscordRpcRepository {
                 rpc = remote.connect(appId, "", callback)
                     ?: throw RemoteException("Discord returned no RPC connection.")
                 service = remote
-                binder.linkToDeath({ main.post { disconnect("Discord service stopped."); scheduleBind() } }, 0)
+                binder.linkToDeath({ main.post { reconnect("Discord service stopped.") } }, 0)
                 state.value = state.value.copy(isConnected = false, lastError = null)
             } catch (error: Exception) {
                 reconnect(error.message ?: "Unable to connect to Discord.")

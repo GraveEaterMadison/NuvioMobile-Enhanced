@@ -885,7 +885,8 @@ private fun MobileSettingsScreen(
                     onTmdbClick = { onPageChange(SettingsPage.TmdbEnrichment) },
                     onMdbListClick = { onPageChange(SettingsPage.MdbListRatings) },
                     onOmdbClick = { onPageChange(SettingsPage.Omdb) },
-                    onLiveTvClick = { onPageChange(SettingsPage.LiveTv) },\n                    onDiscordClick = { onPageChange(SettingsPage.DiscordRpc) },
+                    onLiveTvClick = { onPageChange(SettingsPage.LiveTv) },
+                    onDiscordClick = { onPageChange(SettingsPage.DiscordRpc) },
                     onUsenetClick = { onPageChange(SettingsPage.Usenet) },
                     onWebDavClick = { onPageChange(SettingsPage.WebDav) },
                 )
@@ -918,7 +919,8 @@ private fun MobileSettingsScreen(
                     isTablet = false,
                     uiState = liveTvUiState,
                 )
-                SettingsPage.DiscordRpc -> discordRpcSettingsContent(isTablet = false)\n                SettingsPage.WebDav -> webDavSettingsContent(isTablet = false)
+                SettingsPage.DiscordRpc -> discordRpcSettingsContent(isTablet = false)
+                SettingsPage.WebDav -> webDavSettingsContent(isTablet = false)
             }
         }
         }
@@ -1367,7 +1369,8 @@ private fun TabletSettingsScreen(
                         onTmdbClick = { onPageChange(SettingsPage.TmdbEnrichment) },
                         onMdbListClick = { onPageChange(SettingsPage.MdbListRatings) },
                         onOmdbClick = { onPageChange(SettingsPage.Omdb) },
-                        onLiveTvClick = { onPageChange(SettingsPage.LiveTv) },\n                        onDiscordClick = { onPageChange(SettingsPage.DiscordRpc) },
+                        onLiveTvClick = { onPageChange(SettingsPage.LiveTv) },
+                        onDiscordClick = { onPageChange(SettingsPage.DiscordRpc) },
                         onUsenetClick = { onPageChange(SettingsPage.Usenet) },
                         onWebDavClick = { onPageChange(SettingsPage.WebDav) },
                     )
@@ -1400,7 +1403,8 @@ private fun TabletSettingsScreen(
                         isTablet = true,
                         uiState = liveTvUiState,
                     )
-                    SettingsPage.DiscordRpc -> discordRpcSettingsContent(isTablet = true)\n                    SettingsPage.WebDav -> webDavSettingsContent(isTablet = true)
+                    SettingsPage.DiscordRpc -> discordRpcSettingsContent(isTablet = true)
+                    SettingsPage.WebDav -> webDavSettingsContent(isTablet = true)
                 }
             }
             }

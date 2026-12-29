@@ -2,6 +2,7 @@ package com.nuvio.app.features.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -34,8 +35,8 @@ import nuvio.composeapp.generated.resources.discord_rpc_show_timestamps_descript
 import nuvio.composeapp.generated.resources.discord_rpc_show_timestamps_title
 import org.jetbrains.compose.resources.stringResource
 
-@Composable
-internal fun discordRpcSettingsContent(isTablet: Boolean) {
+internal fun LazyListScope.discordRpcSettingsContent(isTablet: Boolean) {
+    item {
     val uiState by remember { DiscordRpcRepository.uiState }.collectAsStateWithLifecycle()
     val settings = uiState.settings
     var applicationIdDraft by rememberSaveable(settings.applicationId) { mutableStateOf(settings.applicationId) }
@@ -117,5 +118,6 @@ internal fun discordRpcSettingsContent(isTablet: Boolean) {
                 }
             }
         }
+    }
     }
 }

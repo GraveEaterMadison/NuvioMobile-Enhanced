@@ -19,7 +19,7 @@ import com.nuvio.app.core.diagnostics.SentryInitializer
 import com.nuvio.app.core.deeplink.handleAppUrl
 import com.nuvio.app.core.poster.CustomPosterUrlStorage
 import com.nuvio.app.core.storage.PlatformLocalAccountDataCleaner
-import com.nuvio.app.core.storage.RetiredDiscordLogin
+import com.nuvio.app.core.storage.RetiredDiscordLogin\nimport com.nuvio.app.features.discord.DiscordRpcRepository
 import com.nuvio.app.core.startup.StartupPreloader
 import com.nuvio.app.core.sync.SyncClientIdentityStorage
 import com.nuvio.app.core.ui.CardDepthStyleStorage
@@ -188,7 +188,7 @@ open class MainActivity : AppCompatActivity() {
         PlatformWeTrakrSyncStorage.initialize(applicationContext)
         PlatformPublicMetaDbAuthPersistence.initialize(applicationContext)
         PlatformPublicMetaDbSyncStorage.initialize(applicationContext)
-        RetiredDiscordLogin.initialize(applicationContext)
+        RetiredDiscordLogin.initialize(applicationContext)\n        DiscordRpcRepository.initialize(applicationContext)
         SimklAuthStorage.initialize(applicationContext)
         SimklSyncStorage.initialize(applicationContext)
         LibraryDisplaySettingsStorage.initialize(applicationContext)
@@ -258,7 +258,7 @@ open class MainActivity : AppCompatActivity() {
         contentShown = true
     }
 
-    override fun onNewIntent(intent: Intent) {
+    override fun onResume() {\n        super.onResume()\n        DiscordRpcRepository.onActivityResumed()\n    }\n\n    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intentsReady) handleIncomingAppIntent(intent)
